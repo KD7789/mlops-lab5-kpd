@@ -129,3 +129,19 @@ def segment_profiles(pipeline: Pipeline, df: pd.DataFrame) -> list[dict]:
          for key, value in row.items()}
         for row in profiles.reset_index().to_dict(orient="records")
     ]
+
+
+def run_outcome(report, decision, approval, promoted) -> dict:
+    """How a training run ended, worked out from the XComs of its branch points.
+
+    ApprovalOperator returns the reviewer's answer only on Approve. On Reject it skips
+    its downstream tasks and returns nothing, so a run that passed the gate but
+    promoted nothing was rejected (a timeout also counts, since it defaults to Reject).
+    """
+    if report and not report["passed"]:
+        return {"outcome": "invalid_data", "review": None}
+    if promoted:
+        return {"outcome": "promoted", "review": (approval or {}).get("chosen_options", ["Approve"])[0]}
+    if decision and decision["promote"]:
+        return {"outcome": "rejected_by_reviewer", "review": "Reject"}
+    return {"outcome": "kept_champion", "review": None}

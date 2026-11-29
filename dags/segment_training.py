@@ -217,36 +217,30 @@ def keep_champion() -> None:
 @task(trigger_rule="none_failed")
 def write_run_summary() -> dict:
     """Record the outcome in summary.json. Runs after either promotion path, or when both were skipped."""
-    from shopper_segments import registry
+    from shopper_segments import modeling, registry
 
     context = get_current_context()
     ti = context["ti"]
     report = ti.xcom_pull(task_ids="validate_data")
     best = ti.xcom_pull(task_ids="model_search.select_best")
     decision = ti.xcom_pull(task_ids="promotion.check_gate", key="decision")
-    approval = ti.xcom_pull(task_ids="promotion.approve_model")
-    promoted = ti.xcom_pull(task_ids="promotion.promote_model")
-    if report and not report["passed"]:
-        outcome = "invalid_data"
-    elif promoted:
-        outcome = "promoted"
-    elif decision and decision["promote"]:
-        outcome = "rejected_by_reviewer"
-    else:
-        outcome = "kept_champion"
+    result = modeling.run_outcome(report, decision,
+                                  approval=ti.xcom_pull(task_ids="promotion.approve_model"),
+                                  promoted=ti.xcom_pull(task_ids="promotion.promote_model"))
+    champion = registry.read_champion(settings.ARTIFACTS_DIR)
     summary = {
         "run_id": context["run_id"],
-        "outcome": outcome,
+        "outcome": result["outcome"],
         "params": dict(context["params"]),
         "rows_checked": report["rows"] if report else None,
         "best": {k: v for k, v in best.items() if k != "profiles"} if best else None,
         "gate": decision,
-        "review": approval["chosen_options"][0] if approval else None,
-        "champion_version": promoted["version"] if promoted else (decision or {}).get("champion_version"),
+        "review": result["review"],
+        "champion_version": champion["version"] if champion else None,  # the champion after this run
         "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     registry.write_json(run_folder() / "summary.json", summary)
-    log.info("Run outcome: %s", outcome)
+    log.info("Run outcome: %s", result["outcome"])
     return summary
 
 

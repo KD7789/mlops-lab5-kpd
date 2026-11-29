@@ -55,3 +55,15 @@ def test_segment_profiles(train_sample):
     assert sum(p["sessions"] for p in profiles) == len(train_sample)
     assert sum(p["share"] for p in profiles) == pytest.approx(1, abs=1e-3)
     assert all(0 <= p["purchase_rate"] <= 1 for p in profiles)
+
+
+def test_run_outcome():
+    passed, failed = {"passed": True}, {"passed": False}
+    go, stay = {"promote": True}, {"promote": False}
+    approved, promoted = {"chosen_options": ["Approve"]}, {"version": "v1"}
+    outcome = modeling.run_outcome
+    assert outcome(failed, None, None, None) == {"outcome": "invalid_data", "review": None}
+    assert outcome(passed, go, approved, promoted) == {"outcome": "promoted", "review": "Approve"}
+    # On Reject the ApprovalOperator leaves no XCom, so approval is None here.
+    assert outcome(passed, go, None, None) == {"outcome": "rejected_by_reviewer", "review": "Reject"}
+    assert outcome(passed, stay, None, None) == {"outcome": "kept_champion", "review": None}

@@ -1,0 +1,2 @@
+# Keep shell scripts with LF line endings, so setup.sh also runs after a clone on Windows.
+*.sh text eol=lf

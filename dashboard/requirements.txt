@@ -1,0 +1,6 @@
+# The same pandas, numpy and scikit-learn versions as the Airflow image, so the
+# dashboard loads the pickled models exactly as they were trained.
+pandas==3.1.0
+numpy==2.5.4
+scikit-learn==1.9.1
+streamlit==1.67.0

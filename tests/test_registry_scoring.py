@@ -11,7 +11,7 @@ def test_safe_name():
 def test_promote_keeps_history(tmp_path, train_sample):
     assert registry.read_champion(tmp_path) is None
     pipeline, metrics = modeling.fit_candidate(train_sample, "kmeans", 4)
-    model_path = registry.run_dir(tmp_path, "run1") / "candidates" / "kmeans_k4.joblib"
+    model_path = registry.run_dir(tmp_path, "run1") / "candidates" / "kmeans_k4.pkl"
     registry.save_model(pipeline, model_path)
 
     first = registry.promote(tmp_path, model_path, {**metrics, "run_id": "run1"})
@@ -19,7 +19,7 @@ def test_promote_keeps_history(tmp_path, train_sample):
 
     assert (first["version"], second["version"]) == ("v1", "v2")
     assert registry.read_champion(tmp_path)["run_id"] == "run2"
-    assert (tmp_path / "models" / "history" / "v1" / "model.joblib").exists()
+    assert (tmp_path / "models" / "history" / "v1" / "model.pkl").exists()
     model, champion = registry.load_champion_model(tmp_path)
     assert champion["version"] == "v2"
     assert len(model.predict(train_sample[settings.FEATURES])) == len(train_sample)
@@ -41,7 +41,7 @@ def test_summarize_new_sessions(sessions, train_sample):
 
 def test_load_version(tmp_path, train_sample):
     pipeline, metrics = modeling.fit_candidate(train_sample, "kmeans", 4)
-    model_path = registry.run_dir(tmp_path, "run1") / "candidates" / "kmeans_k4.joblib"
+    model_path = registry.run_dir(tmp_path, "run1") / "candidates" / "kmeans_k4.pkl"
     registry.save_model(pipeline, model_path)
     registry.promote(tmp_path, model_path, {**metrics, "run_id": "run1"})
     registry.promote(tmp_path, model_path, {**metrics, "run_id": "run2"})
@@ -52,3 +52,13 @@ def test_load_version(tmp_path, train_sample):
     assert len(model.predict(train_sample[settings.FEATURES])) == len(train_sample)
     with pytest.raises(FileNotFoundError):
         registry.version_metadata(tmp_path, "v9")
+
+
+def test_saved_model_loads_without_dill(tmp_path, train_sample):
+    # Airflow installs and imports dill, and importing dill changes the pure-Python
+    # pickler that joblib uses. A model saved inside a task must not need dill to load.
+    pytest.importorskip("dill")
+    pipeline, _ = modeling.fit_candidate(train_sample, "kmeans", 4)
+    path = tmp_path / "model.pkl"
+    registry.save_model(pipeline, path)
+    assert b"dill" not in path.read_bytes()

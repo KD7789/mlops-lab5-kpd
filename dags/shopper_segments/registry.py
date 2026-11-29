@@ -4,8 +4,8 @@ Layout under the artifacts folder:
 
     runs/<run>/                       one folder per training run
         validation.json, train.csv, selection.json, summary.json
-        candidates/<algorithm>_k<k>.joblib
-    models/history/v1/, v2/, ...      every promoted model: model.joblib + metadata.json
+        candidates/<algorithm>_k<k>.pkl
+    models/history/v1/, v2/, ...      every promoted model: model.pkl + metadata.json
     models/champion.json              the current champion (a copy of its metadata)
     scoring/<run>/                    one folder per scoring run
         scored_sessions.csv, summary.json
@@ -17,13 +17,12 @@ dashboard container can read them from a different mount point.
 
 import json
 import os
+import pickle
 import re
 import shutil
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-
-import joblib
 
 
 def safe_name(run_id: str) -> str:
@@ -53,13 +52,20 @@ def read_json(path):
 
 
 def save_model(pipeline, path) -> None:
+    """Save with Python's standard pickler, so the file loads anywhere scikit-learn is installed.
+
+    Not joblib.dump: Airflow imports dill, and importing dill changes the pure-Python
+    pickler that joblib uses, so models saved inside a task would need dill to load.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(pipeline, path)
+    with open(path, "wb") as f:
+        pickle.dump(pipeline, f, protocol=pickle.HIGHEST_PROTOCOL)
 
 
 def load_model(path):
-    return joblib.load(path)
+    with open(path, "rb") as f:
+        return pickle.load(f)
 
 
 def champion_file(artifacts_dir) -> Path:
@@ -91,11 +97,11 @@ def promote(artifacts_dir, model_path, metadata: dict) -> dict:
     version = _next_version(history_dir)
     target = history_dir / version
     target.mkdir()
-    shutil.copy2(model_path, target / "model.joblib")
+    shutil.copy2(model_path, target / "model.pkl")
     record = {
         **metadata,
         "version": version,
-        "model_file": str((target / "model.joblib").relative_to(artifacts_dir)),
+        "model_file": str((target / "model.pkl").relative_to(artifacts_dir)),
         "promoted_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     write_json(target / "metadata.json", record)

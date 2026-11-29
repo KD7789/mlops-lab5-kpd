@@ -111,7 +111,7 @@ def train_candidate(spec: dict, prepared: dict) -> dict:
     context["candidate_label"] = f"{spec['algorithm']} k={spec['k']}"  # name shown in the UI
     train = pd.read_csv(settings.ARTIFACTS_DIR / prepared["train_file"])
     pipeline, metrics = modeling.fit_candidate(train, spec["algorithm"], spec["k"])
-    path = run_folder() / "candidates" / f"{spec['algorithm']}_k{spec['k']}.joblib"
+    path = run_folder() / "candidates" / f"{spec['algorithm']}_k{spec['k']}.pkl"
     registry.save_model(pipeline, path)
     log.info("%s", metrics)
     return {**metrics, "model_file": relative(path)}
